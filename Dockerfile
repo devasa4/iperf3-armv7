@@ -1,23 +1,23 @@
-FROM arm32v7/alpine:latest
+# Stage 1: Build static binary
+FROM arm32v7/alpine:latest AS builder
 
-# Install build dependencies
 RUN apk add --no-cache \
     build-base \
     ca-certificates \
     openssl-dev \
+    openssl-libs-static \
     curl
 
-# Download, compile with GCC 14 workaround, and install iperf 3.18
 WORKDIR /tmp
 RUN curl -sSL https://github.com/esnet/iperf/archive/refs/tags/3.18.tar.gz | tar -xzf - && \
     cd iperf-3.18 && \
-    ./configure --prefix=/usr CFLAGS="-Wno-error=incompatible-pointer-types -Wno-error" && \
+    ./configure --prefix=/usr --enable-static-bin --disable-shared CFLAGS="-Wno-error=incompatible-pointer-types -Wno-error" && \
     make -j$(nproc) && \
-    make install && \
-    cd / && \
-    rm -rf /tmp/iperf-3.18
+    make install
 
-# Clean up build dependencies
-RUN apk del build-base curl
+# Stage 2: Empty container (Zero OS bloat)
+FROM scratch
 
-ENTRYPOINT ["iperf3"]
+COPY --from=builder /usr/bin/iperf3 /iperf3
+
+ENTRYPOINT ["/iperf3"]
